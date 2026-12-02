@@ -66,17 +66,8 @@ const toMillis = (v) => {
   return typeof v === 'number' ? v : null
 }
 
-const assertValid = (proposal) => {
-  const errors = validateProposal(proposal)
-  if (errors.length > 0) {
-    const err = new Error(errors.join('\n'))
-    err.validationErrors = errors
-    throw err
-  }
-}
-
 // 寫入 Firestore 的欄位（與 firestore.rules 的白名單一致）
-const pickProposalFields = (p) => ({
+export const pickProposalFields = (p) => ({
   skillGroupId: p.skillGroupId,
   skillName: p.skillName || '',
   treeId: p.treeId || '',
@@ -89,16 +80,41 @@ const pickProposalFields = (p) => ({
   authorCharId: p.authorCharId || ''
 })
 
+// 預設設定為技能修正提案；小小百科等其他提案功能傳入自己的集合名稱、驗證與欄位白名單即可共用
+export const SKILL_PROPOSAL_OPTIONS = {
+  collection: PROPOSALS_COLLECTION,
+  secretsCollection: PROPOSAL_SECRETS_COLLECTION,
+  secretsKey: PROPOSAL_SECRETS_KEY,
+  lastSubmitKey: LAST_SUBMIT_KEY,
+  localKey: LOCAL_PROPOSALS_KEY,
+  localSecretsKey: LOCAL_SECRETS_KEY,
+  // 審核 API 只在開發模式存在；正式建置時為空字串，打包檔不會出現這個路徑
+  reviewApiPath: import.meta.env.DEV ? '/__dev/skill-proposals/review' : '',
+  validate: validateProposal,
+  pickFields: pickProposalFields,
+  statuses: PROPOSAL_STATUS
+}
+
+const checkValid = (validate, proposal) => {
+  const errors = validate(proposal)
+  if (errors.length > 0) {
+    const err = new Error(errors.join('\n'))
+    err.validationErrors = errors
+    throw err
+  }
+}
+
 // ─────────────────────────────────────────
 // Firestore
 // ─────────────────────────────────────────
 export class FirestoreProposalStore {
-  constructor(storage = globalThis.localStorage) {
+  constructor(storage = globalThis.localStorage, options = {}) {
     this.storage = storage
+    this.opts = { ...SKILL_PROPOSAL_OPTIONS, ...options }
   }
 
   _secrets() {
-    const s = readJson(this.storage, PROPOSAL_SECRETS_KEY, {})
+    const s = readJson(this.storage, this.opts.secretsKey, {})
     return s && typeof s === 'object' ? s : {}
   }
 
@@ -106,7 +122,7 @@ export class FirestoreProposalStore {
     const secrets = this._secrets()
     if (secret) secrets[id] = secret
     else delete secrets[id]
-    this.storage.setItem(PROPOSAL_SECRETS_KEY, JSON.stringify(secrets))
+    this.storage.setItem(this.opts.secretsKey, JSON.stringify(secrets))
   }
 
   /** 這份提案是否由目前這個瀏覽器送出（持有撤回密鑰） */
@@ -116,7 +132,7 @@ export class FirestoreProposalStore {
 
   /** 由新到舊讀取提案 */
   async list() {
-    const snap = await getDocs(query(collection(db, PROPOSALS_COLLECTION), orderBy('createdAt', 'desc'), limit(PROPOSAL_LIST_LIMIT)))
+    const snap = await getDocs(query(collection(db, this.opts.collection), orderBy('createdAt', 'desc'), limit(PROPOSAL_LIST_LIMIT)))
     const list = []
     snap.forEach(d => {
       const { withdrawSecret, ...data } = d.data()
@@ -127,16 +143,16 @@ export class FirestoreProposalStore {
 
   /** 一般使用者：送出提案 */
   async submit(proposal) {
-    assertValid(proposal)
+    checkValid(this.opts.validate, proposal)
 
-    const last = Number(this.storage.getItem(LAST_SUBMIT_KEY) || 0)
+    const last = Number(this.storage.getItem(this.opts.lastSubmitKey) || 0)
     const wait = SUBMIT_COOLDOWN_MS - (Date.now() - last)
     if (wait > 0) throw new Error(`送出太頻繁，請 ${Math.ceil(wait / 1000)} 秒後再試`)
 
-    const ref = doc(collection(db, PROPOSALS_COLLECTION))
+    const ref = doc(collection(db, this.opts.collection))
     const secret = genSecret()
     const data = {
-      ...pickProposalFields(proposal),
+      ...this.opts.pickFields(proposal),
       status: 'pending',
       reviewNote: '',
       reviewedAt: null
@@ -145,7 +161,7 @@ export class FirestoreProposalStore {
     // 提案與撤回密鑰必須同時建立（firestore.rules 會檢查）；時間一律使用伺服器時間
     const batch = writeBatch(db)
     batch.set(ref, { ...data, createdAt: serverTimestamp() })
-    batch.set(doc(db, PROPOSAL_SECRETS_COLLECTION, ref.id), { secret })
+    batch.set(doc(db, this.opts.secretsCollection, ref.id), { secret })
 
     this._setSecret(ref.id, secret)
     try {
@@ -154,7 +170,7 @@ export class FirestoreProposalStore {
       this._setSecret(ref.id, null)
       throw err
     }
-    this.storage.setItem(LAST_SUBMIT_KEY, String(Date.now()))
+    this.storage.setItem(this.opts.lastSubmitKey, String(Date.now()))
     return { id: ref.id, ...data, createdAt: Date.now() }
   }
 
@@ -162,7 +178,7 @@ export class FirestoreProposalStore {
   async withdraw(id) {
     const secret = this._secrets()[id]
     if (!secret) throw new Error('只能撤回自己送出的提案')
-    await updateDoc(doc(db, PROPOSALS_COLLECTION, id), {
+    await updateDoc(doc(db, this.opts.collection, id), {
       status: 'withdrawn',
       reviewNote: WITHDRAW_NOTE,
       reviewedAt: serverTimestamp(),
@@ -177,7 +193,7 @@ export class FirestoreProposalStore {
    */
   async review(id, status, note = '') {
     if (import.meta.env.DEV) {
-      const res = await fetch('/__dev/skill-proposals/review', {
+      const res = await fetch(this.opts.reviewApiPath, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Ran2-Dev-Review': '1' },
         body: JSON.stringify({ id, status, note })
@@ -194,10 +210,11 @@ export class FirestoreProposalStore {
 // 本地模擬（localStorage）
 // ─────────────────────────────────────────
 export class LocalProposalStore {
-  constructor(storage = globalThis.localStorage, key = LOCAL_PROPOSALS_KEY, secretsKey = LOCAL_SECRETS_KEY) {
+  constructor(storage = globalThis.localStorage, key, secretsKey, options = {}) {
     this.storage = storage
-    this.key = key
-    this.secretsKey = secretsKey
+    this.opts = { ...SKILL_PROPOSAL_OPTIONS, ...options }
+    this.key = key || this.opts.localKey
+    this.secretsKey = secretsKey || this.opts.localSecretsKey
   }
 
   _read() {
@@ -224,7 +241,7 @@ export class LocalProposalStore {
   }
 
   submit(proposal) {
-    assertValid(proposal)
+    checkValid(this.opts.validate, proposal)
     const saved = { ...proposal, id: genLocalId(), status: 'pending', reviewNote: '', reviewedAt: null, createdAt: Date.now() }
     const list = this._read()
     list.push(saved)
@@ -250,7 +267,7 @@ export class LocalProposalStore {
   }
 
   review(id, status, note = '') {
-    if (!PROPOSAL_STATUS[status]) throw new Error(`未知的狀態：${status}`)
+    if (!this.opts.statuses[status]) throw new Error(`未知的狀態：${status}`)
     const list = this._read()
     const p = list.find(x => x.id === id)
     if (!p) throw new Error('找不到該提案')

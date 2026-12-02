@@ -30,9 +30,9 @@ export const maintenanceConfig = {
     title: '此功能虛位以待',
     message: '原功能涉及複雜問題，已超出維護可行範圍，新功能尚在構思若有甚麼idea還贏透過首頁的「聯絡我們」分享你的想法'
   },
-  function2: {
-    enabled: true,
-    title: '此功能虛位以待',
-    message: '原功能涉及複雜問題，已超出維護可行範圍，新功能尚在構思若有甚麼idea還贏透過首頁的「聯絡我們」分享你的想法'
+  wiki: {
+    enabled: false,
+    title: '小小百科維護中',
+    message: '小小百科正在整理與更新玩家 QA 與冷知識內容，請稍後再回來查看。'
   }
 }

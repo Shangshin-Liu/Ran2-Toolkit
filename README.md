@@ -207,12 +207,35 @@ VITE_DISCORD_TASK_WEBHOOK_URL=https://discord.com/api/webhooks/xxxx/xxxx    # �
 
 ##### `metadata/maintenance` 文檔結構：
 *   `password` (String): 管理員強制解鎖密碼（支援 SHA-256 雜湊或明文，可由 `scripts/update_maintenance_sha256.js` 更新；於網站 Footer 連點 `📊` 圖示 **12 次**可喚出管理對話框，依當前狀態進行密碼驗證登入解鎖或登出恢復維護攔截）。
-*   `home`, `tasks`, `simulator`, `parties`, `function1`, `function2` (Object): 各模組維護狀態設定，內含：
-    *   `enabled` (Boolean): 是否開啟維護攔截（若 `home.enabled` 為 `true` 則全站攔截；目前 `function1` 與 `function2` 預設開啟，顯示「此功能虛位以待」）。
+*   `home`, `tasks`, `simulator`, `parties`, `wiki`, `function1` (Object): 各模組維護狀態設定，內含：
+    *   `enabled` (Boolean): 是否開啟維護攔截（若 `home.enabled` 為 `true` 則全站攔截；目前 `function1` 預設開啟，顯示「此功能虛位以待」；`wiki` 為小小百科，原 `function2` 已改為此功能，舊網址 `/function2` 會導向 `/wiki`）。
     *   `title` (String): 維護頁面顯示標題。
     *   `message` (String): 維護頁面說明文案。
 
 ---
+
+#### 12. `wiki` / `wiki_proposals` (小小百科與知識提案)
+*   **用途**：小小百科的知識條目，以及玩家「提供新知識」「提案修正」的提案。
+*   **`wiki/{百科編號}`**（前端唯讀，由本機審核 API 與 `scripts/upload_wiki.js` 以 Admin SDK 寫入）：
+
+| 欄位 | 型別 | 說明 |
+| :--- | :--- | :--- |
+| `id` | String | 百科編號（`W0001`…），採納新增提案時依 `metadata/wiki.seq` 配發 |
+| `category` | String | `newbie` 新手入門／`system` 系統／`item` 道具／`equip` 武器裝備／`skill` 技能配點／`dungeon` 副本活動／`data` 實測數據／`trivia` 冷知識 |
+| `title` / `content` | String | 標題（列表顯示）／內文（Markdown，點開浮動視窗才顯示） |
+| `sourceType` / `sourceUrl` | String | 來源：`article` 網路文章／`video` 遊戲影片／`official` 官方資訊／`player` 玩家實測；網址選填 |
+| `server` | String | 適用伺服器：`all`／`tokyo`／`osaka` |
+| `author` | String | 作者（提供新知識的玩家，只有一人） |
+| `contributors` | Array | 協作者（提案修正被採納的玩家，依序、不重複、作者不列入） |
+| `createdAt` / `updatedAt` | Number | 建立／最後修改時間（毫秒；第一次新增也算一次修改） |
+| `deleted` | Boolean | 下架標記；不直接刪除文件，前端增量更新時才知道要移除 |
+
+*   **`metadata/wiki`**：`lastUpdated`（最後異動時間）、`seq`（已配發的最大編號）、`schemaVersion`（資料格式版本，改變時前端會整包重新下載）。
+*   **增量快取**：前端先讀 `metadata/wiki` 比對本地快取（`ran2_wiki_cache`），相同就不讀任何條目；較新時只查詢 `updatedAt` 大於本地版本的條目合併。
+*   **`wiki_proposals`**：`type`（`create` 新增／`update` 修改）、`entryId`、`entryTitle`、`changes`、`before`、`reason`、`authorCharId`、`status`（待審核／已採納／已撤回）。撤回密鑰存於前端讀不到的 `wiki_proposal_secrets`。
+*   **審核流程**：在本機 `npm run dev` 開啟小小百科 →「已提案的知識」→ 採納。採納會直接寫入 `wiki` 並更新 `metadata/wiki`，不需要另外上傳。
+*   **初次建立資料**：`node scripts/upload_wiki.js` 上傳 `src/data/wikiSeed.js` 的範例條目（已存在的編號不覆蓋，`--force` 才覆蓋）。尚未上傳前可在 `.env.local` 設定 `VITE_WIKI_SOURCE=local` 直接預覽種子資料。
+*   **內文語法**：粗體、清單、表格（數字欄可排序）、`[[V]]` 按鍵、`[文字](網址)` 連結（站內可寫 `/simulator`）、`> [!TIP]`／`[!NOTE]`／`[!WARNING]` 提示框。所有原生 HTML 一律跳脫，連結只接受 http(s) 與站內路徑。
 
 ### B. Firestore 規則與索引部署
 本專案的 Firestore 安全規則與複合索引定義於根目錄設定檔中：

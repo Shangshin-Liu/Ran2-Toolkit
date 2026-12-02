@@ -135,7 +135,7 @@ export function useMaintenance() {
     if (cfg.home && cfg.home.enabled) return 'home'
     if (path.startsWith('/tasks') && cfg.tasks && cfg.tasks.enabled) return 'tasks'
     if (path.startsWith('/simulator') && cfg.simulator && cfg.simulator.enabled) return 'simulator'
-    if (path.startsWith('/function2') && cfg.function2 && cfg.function2.enabled) return 'function2'
+    if (path.startsWith('/wiki') && cfg.wiki && cfg.wiki.enabled) return 'wiki'
     if (path.startsWith('/parties') && cfg.parties && cfg.parties.enabled) return 'parties'
     if (path.startsWith('/function1') && cfg.function1 && cfg.function1.enabled) return 'function1'
     return null

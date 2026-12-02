@@ -177,5 +177,99 @@ service cloud.firestore {
                     && !exists(/databases/$(database)/documents/skill_proposals/$(proposalId))
                     && getAfter(/databases/$(database)/documents/skill_proposals/$(proposalId)).data.status == 'pending';
     }
+
+    // 18. 小小百科條目
+    // 前端唯讀；由本機審核 API（scripts/devWikiReviewApi.js）與 scripts/upload_wiki.js 以 Admin SDK 寫入
+    match /wiki/{entryId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // 19. 小小百科提案（提供新知識 create／提案修正 update）
+    // - 任何人可讀取；建立「待審核」的提案需帶有提案人角色名稱（欄位白名單＋格式與長度限制）
+    // - 前端唯一能做的修改：提案人憑撤回密鑰把自己「待審核」的提案改為「已撤回」
+    // - 採納、站長撤回只能以 Admin SDK 執行（本機 dev server 的審核 API）
+    match /wiki_proposals/{proposalId} {
+      allow read: if true;
+
+      allow create: if request.resource.data.keys().hasOnly([
+                        'type', 'entryId', 'entryTitle', 'changes', 'before', 'reason', 'authorCharId',
+                        'status', 'reviewNote', 'reviewedAt', 'createdAt'
+                      ])
+                    && request.resource.data.keys().hasAll([
+                        'type', 'entryId', 'entryTitle', 'changes', 'before', 'reason', 'authorCharId',
+                        'status', 'reviewNote', 'reviewedAt', 'createdAt'
+                      ])
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.reviewNote == ''
+                    && request.resource.data.reviewedAt == null
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.type in ['create', 'update']
+                    && request.resource.data.entryId is string
+                    && request.resource.data.entryTitle is string
+                    && request.resource.data.entryTitle.size() <= 60
+                    && (
+                      (request.resource.data.type == 'create'
+                        && request.resource.data.entryId == ''
+                        && request.resource.data.changes.keys().hasAll([
+                             'category', 'title', 'content', 'sourceType', 'sourceUrl', 'server'
+                           ])
+                        && request.resource.data.before.size() == 0)
+                      ||
+                      (request.resource.data.type == 'update'
+                        && request.resource.data.entryId.matches('^W[0-9]{4,}$')
+                        && request.resource.data.changes.size() > 0
+                        && request.resource.data.reason.size() > 0)
+                    )
+                    && wikiFieldsValid(request.resource.data.changes)
+                    && request.resource.data.before is map
+                    && request.resource.data.before.keys().hasOnly([
+                         'category', 'title', 'content', 'sourceType', 'sourceUrl', 'server'
+                       ])
+                    && request.resource.data.reason is string
+                    && request.resource.data.reason.size() <= 1000
+                    && request.resource.data.authorCharId is string
+                    && request.resource.data.authorCharId.size() > 0
+                    && request.resource.data.authorCharId.size() <= 30
+                    // 撤回密鑰必須在同一個批次中一併建立
+                    && existsAfter(/databases/$(database)/documents/wiki_proposal_secrets/$(proposalId));
+
+      // 撤回：只能由「待審核」改為「已撤回」，且要附上正確的撤回密鑰
+      allow update: if resource.data.status == 'pending'
+                    && request.resource.data.status == 'withdrawn'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'reviewNote', 'reviewedAt', 'withdrawSecret'])
+                    && request.resource.data.reviewNote == '提案人自行撤回'
+                    && request.resource.data.reviewedAt == request.time
+                    && request.resource.data.withdrawSecret is string
+                    && request.resource.data.withdrawSecret ==
+                         get(/databases/$(database)/documents/wiki_proposal_secrets/$(proposalId)).data.secret;
+
+      allow delete: if false;
+    }
+
+    // 小小百科提案的欄位檢查（changes 中有出現的欄位才檢查）
+    function wikiFieldsValid(c) {
+      return c is map
+        && c.keys().hasOnly(['category', 'title', 'content', 'sourceType', 'sourceUrl', 'server'])
+        && (!('category' in c) || c.category in ['newbie', 'system', 'item', 'equip', 'skill', 'dungeon', 'data', 'trivia'])
+        && (!('title' in c) || (c.title is string && c.title.size() > 0 && c.title.size() <= 60))
+        && (!('content' in c) || (c.content is string && c.content.size() > 0 && c.content.size() <= 5000))
+        && (!('sourceType' in c) || c.sourceType in ['article', 'video', 'official', 'player'])
+        && (!('sourceUrl' in c) || (c.sourceUrl is string && c.sourceUrl.size() <= 500
+             && (c.sourceUrl == '' || c.sourceUrl.matches('^https?://.+'))))
+        && (!('server' in c) || c.server in ['all', 'tokyo', 'osaka']);
+    }
+
+    // 20. 小小百科提案的撤回密鑰
+    // 前端永遠讀不到，只能在建立提案的同一個批次中寫入一次
+    match /wiki_proposal_secrets/{proposalId} {
+      allow read, update, delete: if false;
+      allow create: if request.resource.data.keys().hasOnly(['secret'])
+                    && request.resource.data.secret is string
+                    && request.resource.data.secret.size() == 32
+                    && !exists(/databases/$(database)/documents/wiki_proposals/$(proposalId))
+                    && getAfter(/databases/$(database)/documents/wiki_proposals/$(proposalId)).data.status == 'pending';
+    }
   }
 }

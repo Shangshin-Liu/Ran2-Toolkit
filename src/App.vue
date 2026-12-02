@@ -28,7 +28,7 @@
         <nav class="nav-links">
           <router-link to="/parties" class="nav-btn" active-class="active-warrior">練功團</router-link>
           <router-link to="/function1" class="nav-btn" active-class="active-qigong">構思中</router-link>
-          <router-link to="/function2" class="nav-btn" active-class="active-box">構思中</router-link>
+          <router-link to="/wiki" class="nav-btn" active-class="active-box">小小百科</router-link>
           <router-link to="/tasks" class="nav-btn" active-class="active-snipper">任務指南</router-link>
           <router-link to="/simulator" class="nav-btn" active-class="active-defender">配點模擬</router-link>
         </nav>
@@ -446,7 +446,9 @@ const handleSendContact = async () => {
 
 // 路由跳轉前顯示遮罩，並等待遮罩蓋上後再跳轉
 router.beforeEach(async (to, from, next) => {
-  if (to.path !== from.path) {
+  // 同一個頁面內只改變網址（例如小小百科開關內文視窗 /wiki ↔ /wiki/W0001）不顯示換頁遮罩
+  const isSamePage = to.name && to.name === from.name && to.meta?.preserveScroll
+  if (to.path !== from.path && !isSamePage) {
     isTransitioning.value = true
     // 等待遮罩淡入動畫完成 (0.35s)
     await new Promise(resolve => setTimeout(resolve, 350))

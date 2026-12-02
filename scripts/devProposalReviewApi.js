@@ -24,7 +24,7 @@ export const REVIEW_API_PATH = '/__dev/skill-proposals/review'
 const COLLECTION = 'skill_proposals'
 const NOTE_LIMIT = 500
 
-const httpError = (status, message) => Object.assign(new Error(message), { httpStatus: status })
+export const httpError = (status, message) => Object.assign(new Error(message), { httpStatus: status })
 
 /**
  * 執行審核（純邏輯，方便測試）
@@ -75,7 +75,7 @@ export async function reviewProposal({ db, skillsPath = DEFAULT_SKILLS_PATH, id,
 
 // ── Admin SDK（第一次使用時才載入，沒有金鑰也不影響 dev server 啟動）──
 let adminDbPromise = null
-const getAdminDb = () => {
+export const getAdminDb = () => {
   if (!adminDbPromise) {
     adminDbPromise = (async () => {
       const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS || DEFAULT_KEY_PATH
@@ -115,7 +115,7 @@ export const checkReviewRequest = (req) => {
   return null
 }
 
-const readBody = (req) => new Promise((resolve, reject) => {
+export const readBody = (req) => new Promise((resolve, reject) => {
   let raw = ''
   req.on('data', chunk => {
     raw += chunk

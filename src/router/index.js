@@ -24,16 +24,16 @@ const routes = [
     meta: { title: '職業技能配點模擬器 ‧ 奧義技能配置庫' }
   },
   {
-    path: '/function2',
-    name: 'Function2',
-    component: () => import('@/views/Maintenance.vue'),
-    meta: { title: '構思中 ‧ 此功能虛位以待' }
+    // /wiki/W0001：開啟該條目的內文視窗，網址可直接分享
+    path: '/wiki/:id?',
+    name: 'Wiki',
+    component: () => import('@/views/Wiki.vue'),
+    meta: { title: '小小百科 ‧ 玩家整理的冷知識與小撇步', preserveScroll: true }
   },
   {
-    path: '/function2/:id',
-    name: 'Function2Detail',
-    component: () => import('@/views/Maintenance.vue'),
-    meta: { title: '構思中 ‧ 此功能虛位以待' }
+    // 舊網址相容：原「構思中」功能 2 改為小小百科
+    path: '/function2/:pathMatch(.*)*',
+    redirect: '/wiki'
   },
   {
     path: '/parties',
@@ -71,6 +71,10 @@ const router = createRouter({
     // 如果路徑相同只是 query 參數改變，不要滾動到頂端
     if (to.path === from.path) {
       return
+    }
+    // 同一個頁面內切換（例如小小百科開關內文視窗會改變網址），維持目前捲動位置
+    if (to.name && to.name === from.name && to.meta?.preserveScroll) {
+      return false
     }
     return { top: 0 }
   }

@@ -71,7 +71,7 @@ const featureKey = computed(() => {
   if (!feature) {
     const path = route.path
     if (path.startsWith('/function1')) feature = 'function1'
-    else if (path.startsWith('/function2')) feature = 'function2'
+    else if (path.startsWith('/wiki')) feature = 'wiki'
     else if (path.startsWith('/tasks')) feature = 'tasks'
     else if (path.startsWith('/simulator')) feature = 'simulator'
     else if (path.startsWith('/parties')) feature = 'parties'
@@ -146,8 +146,8 @@ const maintenanceInfo = computed(() => {
   --theme-text-color: #ff0055;
 }
 
-/* 構思中功能 2 (function2) -> 紫色 (box) */
-.theme-function2 {
+/* 小小百科 (wiki) -> 紫色 (box) */
+.theme-wiki {
   --theme-color: #c800ff;
   --theme-glow: rgba(200, 0, 255, 0.4);
   --theme-bg-glow: rgba(200, 0, 255, 0.08);

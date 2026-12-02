@@ -673,7 +673,7 @@ const assets = {
 
 // 原始系統設定
 const CHARS = [
-  { id: 'box',     label: '構思中', icon: '🎁', path: '/function2' },
+  { id: 'box',     label: '小小百科', icon: '📖', path: '/wiki' },
   { id: 'qigong',  label: '構思中', icon: '💎', path: '/function1' },
   { id: 'warrior', label: '練功團',   icon: '⚔️', path: '/parties' },
   { id: 'snipper', label: '任務指南', icon: '🗺️', path: '/tasks'   },
